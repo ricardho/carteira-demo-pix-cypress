@@ -1,4 +1,5 @@
-import { faker } from '@faker-js/faker'
+// Só o idioma usado: o pacote completo traz todos e encarece o empacotamento de cada spec.
+import { faker } from '@faker-js/faker/locale/en'
 
 // CPF sintético, mas com dígitos verificadores calculados de verdade.
 export function gerarCpf() {

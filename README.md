@@ -4,11 +4,14 @@ Projeto de estudo e portfólio: uma suíte Cypress completa contra uma **carteir
 (cadastro, login, depósito via PIX com webhook assinado e saque). O alvo roda local, sem
 dependências, com dados em memória. Nada aqui representa uma empresa, um produto ou um sistema real.
 
-> **Status de verificação (leia antes de confiar):**
-> o alvo (`demo/`) foi exercitado de verdade, com 40 verificações de API (`scripts/smoke-api.js`) e
-> 25 verificações de interface em Chrome real. **Os specs Cypress foram escritos e conferidos de
-> forma estática (sintaxe e seletores contra o HTML), mas ainda não foram executados.** Rode
-> `npm test` uma vez e trate qualquer falha como ajuste esperado de primeira execução.
+> **Status de verificação (22/12/2026, Windows 10, Cypress 15.21.2, Electron):**
+> 59 testes em 10 specs, todos verdes já na primeira execução, sem alterar specs nem alvo.
+> **Burn-in:** 5/5 rodadas verdes com `retries=0` e `DEMO_JITTER_MS=150`, antes e depois da refatoração
+> descrita em [Arquitetura](#arquitetura). Os specs foram divididos em 3 processos simultâneos, cada um
+> repetindo a sua parte 5 vezes.
+> **Corrigido:** uma corrida latente em `ui/saque`. O teste podia solicitar o saque antes de a lista de contas
+> bancárias ser desenhada; agora ele afirma que a conta está na lista antes de prosseguir.
+> **Ainda não verificado:** o workflow do GitHub Actions e outros navegadores.
 
 ## Como rodar
 
@@ -39,11 +42,33 @@ Regra aplicada: se a regra pode ser provada na API, não se repete na UI. A UI c
 | `cy.intercept` como espião + `cy.wait('@alias')` | `ui/cadastro`, `ui/login`, `ui/saque` | Sincroniza pela rede, não pelo tempo; também confere o contrato da requisição |
 | `cy.intercept` como stub | `support/mocks.js` | Falha de gateway/login/cadastro que o alvo não produz sob demanda |
 | `res.setDelay` | `stubs.cobrancaLenta` | Mantém a resposta real e só a atrasa: testa o estado de carregamento |
-| `cy.request` (API + UI) | `support/commands.js` | Dados montados pela API; a tela só verifica o resultado |
-| `cy.session` | `cy.entrar` / `cy.abrirLogado` | Login por API uma vez por usuário; `validate` refaz a sessão se o token expirou |
-| Comandos customizados | `support/commands.js` | Cada um é usado por mais de um spec (nenhum "enfeite") |
+| `cy.request` (API + UI) | `support/acoes/api.js` | Dados montados pela API; a tela só verifica o resultado |
+| `cy.session` | `support/acoes/sessao.js` (`cy.entrar` / `cy.abrirLogado`) | Login por API uma vez por usuário; `validate` refaz a sessão se o token expirou |
+| App Actions | `support/acoes/` | Preparam estado por API ou sessão; `commands.js` só as registra |
+| Component Objects | `support/componentes/` | Um objeto por componente da tela; concentram os seletores `data-cy` |
 | Relógio controlado | `ui/gates.cy.js` | `cy.clock` + `cy.tick`: gates assíncronos sem `wait` e sem teste condicional |
 | Webhook assinado | `cy.task('assinarWebhook')` | HMAC-SHA256 calculado em Node; o segredo nunca vai ao navegador |
+
+## Arquitetura
+
+| Camada | Onde | Papel |
+|---|---|---|
+| Specs | `cypress/e2e/` | Cenário e **asserções**. Nenhum `data-cy` literal nos specs de UI |
+| Component Objects | `cypress/support/componentes/` | `cabecalho`, `gates` e os modais de cadastro, login, depósito e saque: seletores, ações e consultas |
+| App Actions | `cypress/support/acoes/` | Estado montado por API (`api.js`) e sessão/abertura da aplicação (`sessao.js`) |
+| Registro | `cypress/support/commands.js` | Expõe as App Actions como `cy.*` e guarda os comandos de seletor e de rede |
+
+Convenções: os objetos são literais simples, sem classe nem herança; no máximo um usa outro (os modais usam o
+cabeçalho para abrir). As funções devolvem a chain do Cypress ou o próprio objeto, nunca um valor síncrono. A única
+verificação dentro de um componente é a de "pronto para uso" (modal visível ao abrir).
+
+**O que não foi usado, e por quê**
+
+- **Page Objects clássicos (uma classe por página):** a aplicação é uma página única com modais. Uma classe para ela
+  juntaria cadastro, login, depósito e saque sem relação entre si. O componente é a unidade que faz sentido aqui.
+- **Objetos para os specs de API:** `cy.request` direto deixa o contrato visível no teste, e há pouca repetição.
+- **App Action para gerar cobrança:** a tela só acompanha a cobrança que ela mesma gerou, então o teste do webhook
+  na UI precisa passar pela tela.
 
 ## Flakiness: política
 
@@ -79,7 +104,7 @@ Limite honesto: a divisão é por arquivo. Sem histórico de tempos ela é aprox
 demo/                  alvo fictício (server.js + public/index.html)
 scripts/smoke-api.js   verificação do alvo sem Cypress
 cypress/e2e/api|ui     specs
-cypress/support        comandos, dados, stubs
+cypress/support        acoes (App Actions), componentes (Component Objects), registro de comandos, dados, stubs
 cypress/plugins        detector de flaky
 .github/workflows      CI (matrix + relatório + burn-in)
 ```

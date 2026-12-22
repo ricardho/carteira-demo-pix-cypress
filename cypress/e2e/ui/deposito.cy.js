@@ -1,3 +1,5 @@
+import { cabecalho } from '../../support/componentes/cabecalho'
+import { modalDeposito } from '../../support/componentes/modal-deposito'
 import { brl } from '../../support/dados'
 import { stubs } from '../../support/mocks'
 
@@ -13,59 +15,59 @@ describe('UI · depósito via PIX', () => {
 
   beforeEach(() => {
     cy.abrirLogado(conta)
-    cy.abrirDeposito()
+    modalDeposito.abrir()
   })
 
   it('sem valor informado, o botão permanece desabilitado', () => {
-    cy.pegar('dep-enviar').should('be.disabled')
+    modalDeposito.botaoEnviar().should('be.disabled')
   })
 
   it('valor abaixo do mínimo mostra a mensagem e mantém o botão desabilitado', () => {
-    cy.pegar('dep-valor').type('1,00')
-    cy.pegar('dep-erro').should('contain.text', 'Valor mínimo: R$ 20,00')
-    cy.pegar('dep-enviar').should('be.disabled')
+    modalDeposito.digitarValor('1,00')
+    modalDeposito.erroDeValor().should('contain.text', 'Valor mínimo: R$ 20,00')
+    modalDeposito.botaoEnviar().should('be.disabled')
   })
 
   it('valor rápido preenche o campo', () => {
-    cy.pegar('dep-rapido-100').click()
-    cy.pegar('dep-valor').should('have.value', '100,00')
-    cy.pegar('dep-enviar').should('be.enabled')
+    modalDeposito.escolherValorRapido(100)
+    modalDeposito.valor().should('have.value', '100,00')
+    modalDeposito.botaoEnviar().should('be.enabled')
   })
 
   it('gera a cobrança e o contrato da requisição bate com a tela', () => {
     cy.intercept('POST', '/api/pix/cobrancas').as('cobranca')
-    cy.pegar('dep-rapido-50').click()
-    cy.pegar('dep-enviar').click()
+    modalDeposito.escolherValorRapido(50)
+    modalDeposito.enviar()
 
     cy.wait('@cobranca').then(({ request, response }) => {
       expect(request.body).to.deep.equal({ valorCentavos: 5000 })
       expect(response.statusCode).to.eq(201)
-      cy.pegar('dep-codigo').should('have.text', response.body.copiaECola)
+      modalDeposito.codigo().should('have.text', response.body.copiaECola)
     })
-    cy.pegar('dep-sucesso').should('contain.text', 'Cobrança PIX gerada')
-    cy.pegar('dep-copiaecola').should('be.enabled')
+    modalDeposito.sucesso().should('contain.text', 'Cobrança PIX gerada')
+    modalDeposito.botaoCopiaECola().should('be.enabled')
   })
 
   it('gateway indisponível (stub 503): mostra o erro e permite tentar de novo', () => {
     stubs.cobrancaIndisponivel(503)
-    cy.pegar('dep-rapido-50').click()
-    cy.pegar('dep-enviar').click()
+    modalDeposito.escolherValorRapido(50)
+    modalDeposito.enviar()
 
     cy.wait('@cobrancaFalha')
-    cy.pegar('dep-erro-servidor').should('be.visible')
-    cy.pegar('dep-enviar').should('be.enabled')
-    cy.pegar('dep-sucesso').should('not.be.visible')
+    modalDeposito.erroDoServidor().should('be.visible')
+    modalDeposito.botaoEnviar().should('be.enabled')
+    modalDeposito.sucesso().should('not.be.visible')
   })
 
   it('resposta lenta: o estado de carregamento aparece e some quando a cobrança chega', () => {
     stubs.cobrancaLenta(1500)
-    cy.pegar('dep-rapido-50').click()
-    cy.pegar('dep-enviar').click()
+    modalDeposito.escolherValorRapido(50)
+    modalDeposito.enviar()
 
-    cy.pegar('dep-carregando').should('be.visible')
+    modalDeposito.carregando().should('be.visible')
     cy.wait('@cobrancaLenta')
-    cy.pegar('dep-carregando').should('not.be.visible')
-    cy.pegar('dep-sucesso').should('be.visible')
+    modalDeposito.carregando().should('not.be.visible')
+    modalDeposito.sucesso().should('be.visible')
   })
 })
 
@@ -79,9 +81,9 @@ describe('UI · depósito · confirmação pelo provedor (webhook)', () => {
       return cy.abrirLogado(c)
     })
     cy.intercept('POST', '/api/pix/cobrancas').as('cobranca')
-    cy.abrirDeposito()
-    cy.pegar('dep-rapido-50').click()
-    cy.pegar('dep-enviar').click()
+    modalDeposito.abrir()
+    modalDeposito.escolherValorRapido(50)
+    modalDeposito.enviar()
   })
 
   it('o pagamento confirmado pelo webhook atualiza a tela e o saldo', () => {
@@ -91,8 +93,8 @@ describe('UI · depósito · confirmação pelo provedor (webhook)', () => {
         cy.pagarCobrancaWebhook(id).its('status').should('eq', 200)
 
         // A tela consulta o status a cada segundo: o timeout cobre algumas rodadas.
-        cy.pegar('dep-pago', { timeout: 8000 }).should('be.visible')
-        cy.pegar('saldo').should('have.text', brl(5000))
+        modalDeposito.pago({ timeout: 8000 }).should('be.visible')
+        cabecalho.saldo().should('have.text', brl(5000))
       })
   })
 
@@ -101,7 +103,7 @@ describe('UI · depósito · confirmação pelo provedor (webhook)', () => {
       .its('response.body.id')
       .then((id) => {
         cy.pagarCobrancaWebhook(id)
-        cy.pegar('dep-pago', { timeout: 8000 }).should('be.visible')
+        modalDeposito.pago({ timeout: 8000 }).should('be.visible')
 
         cy.pagarCobrancaWebhook(id).its('body.jaProcessado').should('eq', true)
         cy.autenticarApi(conta).then((token) => {

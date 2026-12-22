@@ -1,3 +1,6 @@
+import { cabecalho } from '../../support/componentes/cabecalho'
+import { modalDeposito } from '../../support/componentes/modal-deposito'
+
 const TELAS = ['iphone-xr', 'samsung-s10', 'macbook-16']
 
 // Os mesmos componentes existem em duas variantes no DOM, alternadas por CSS responsivo.
@@ -16,11 +19,11 @@ describe('UI · responsividade', () => {
       cy.viewport(tela)
       cy.abrirLogado(conta)
 
-      cy.get('[data-cy="btn-depositar"]').should('have.length', 2)
-      cy.get('[data-cy="btn-depositar"]').filter(':visible').should('have.length', 1)
+      cabecalho.botoesDepositar().should('have.length', 2)
+      cabecalho.botaoDepositarVisivel().should('have.length', 1)
 
-      cy.abrirDeposito()
-      cy.pegar('dep-enviar').should('be.disabled')
+      modalDeposito.abrir()
+      modalDeposito.botaoEnviar().should('be.disabled')
     })
   })
 })
