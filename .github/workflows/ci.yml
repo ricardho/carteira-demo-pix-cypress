@@ -1,0 +1,111 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      repeticoes:
+        description: 'Burn-in: quantas vezes repetir a suíte com retries=0 (0 = desligado)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: testes (fatia ${{ matrix.fatia }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fatia: [1, 2, 3]
+    env:
+      SPLIT: 3
+      SPLIT_INDEX: ${{ matrix.fatia == 1 && 0 || matrix.fatia == 2 && 1 || 2 }}
+      DEMO_JITTER_MS: 150 # latência artificial no alvo: expõe esperas mal escritas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Cypress
+        uses: cypress-io/github-action@v6
+        with:
+          start: npm run demo
+          wait-on: 'http://localhost:4000/saude'
+          wait-on-timeout: 60
+      - name: Guardar resultados desta fatia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-${{ matrix.fatia }}
+          path: |
+            mochawesome-report/*.json
+            cypress/screenshots
+          if-no-files-found: ignore
+
+  relatorio:
+    name: relatório consolidado
+    needs: testes
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: resultado-*
+          path: resultados
+          merge-multiple: true
+      - name: Consolidar em um único HTML
+        run: |
+          npx mochawesome-merge "resultados/**/*.json" > consolidado.json
+          npx marge consolidado.json --reportDir relatorio-final --reportFilename index
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-html
+          path: relatorio-final
+
+  # Burn-in manual: roda a suíte N vezes SEM retry. Se algo falhar em alguma rodada, é flaky.
+  burn-in:
+    name: burn-in (${{ inputs.repeticoes }}x, sem retry)
+    if: github.event_name == 'workflow_dispatch' && inputs.repeticoes != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      REPETICOES: ${{ inputs.repeticoes }}
+      DEMO_JITTER_MS: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validar entrada
+        run: |
+          case "$REPETICOES" in
+            ''|*[!0-9]*) echo "repeticoes deve ser numérico"; exit 1 ;;
+          esac
+          [ "$REPETICOES" -le 20 ] || { echo "máximo de 20 repetições"; exit 1; }
+      - name: Repetir a suíte
+        run: |
+          npm run demo > /tmp/demo.log 2>&1 &
+          npx wait-on http://localhost:4000/saude
+          falhas=0
+          for i in $(seq 1 "$REPETICOES"); do
+            echo "::group::rodada $i"
+            npx cypress run --config retries=0 || falhas=$((falhas+1))
+            echo "::endgroup::"
+          done
+          echo "rodadas com falha: $falhas de $REPETICOES"
+          [ "$falhas" -eq 0 ]

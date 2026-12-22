@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carteira Demo</title>
+  <!-- Terceiro fictício: o host usa o TLD reservado .example, que nunca resolve. -->
+  <script src="https://metricas.carteira-demo.example/tag.js" async></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f4f6f8; color: #1d2733; }
+    [hidden] { display: none !important; }
+    header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 20px; background: #12355b; color: #fff; }
+    header .marca { font-weight: 700; margin-right: auto; }
+    button { cursor: pointer; border: 0; border-radius: 6px; padding: 8px 14px; background: #1f7a5c; color: #fff; font-size: 14px; }
+    button.secundario { background: #e3e8ee; color: #1d2733; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    main { padding: 32px 20px; max-width: 720px; margin: 0 auto; }
+    .fundo { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+    .caixa { background: #fff; border-radius: 10px; padding: 20px; width: 100%; max-width: 420px; max-height: 95vh; overflow: auto; }
+    .caixa h2 { margin-top: 0; }
+    label { display: block; margin: 10px 0 2px; font-size: 13px; }
+    input, select { width: 100%; padding: 8px; border: 1px solid #b8c2cc; border-radius: 6px; font-size: 14px; }
+    input[type=checkbox] { width: auto; margin-right: 6px; }
+    .erro { color: #b3261e; font-size: 12px; display: block; min-height: 14px; }
+    .ok { color: #1f7a5c; font-weight: 600; }
+    .linha { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .rapidos { display: flex; gap: 8px; margin: 8px 0; }
+    .banner { position: fixed; left: 0; right: 0; bottom: 0; background: #1d2733; color: #fff; padding: 12px 20px; z-index: 20; display: flex; gap: 12px; align-items: center; }
+    .somente-mobile { display: none; }
+    @media (max-width: 768px) {
+      .somente-desktop { display: none; }
+      .somente-mobile { display: inline-block; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="marca">Carteira Demo</span>
+    <span id="topo-direita" style="display:contents"></span>
+  </header>
+
+  <main>
+    <h1>Carteira digital de demonstração</h1>
+    <p>Aplicação fictícia criada para servir de alvo a testes automatizados. Nenhum dado é real.</p>
+  </main>
+
+  <!-- Gates iniciais: renderizam de forma assíncrona e bloqueiam a tela até serem confirmados. -->
+  <div class="fundo" data-cy="gate-idade" id="gate-idade" hidden style="z-index:30">
+    <div class="caixa" role="dialog" aria-label="Verificação de idade">
+      <h2>Você tem 18 anos ou mais?</h2>
+      <div class="linha"><button data-cy="gate-idade-sim" data-acao="gate-idade-sim">Sim</button></div>
+    </div>
+  </div>
+  <div class="banner" data-cy="gate-cookies" id="gate-cookies" hidden>
+    <span>Usamos cookies para melhorar a experiência.</span>
+    <button data-cy="gate-cookies-aceitar" data-acao="gate-cookies-aceitar">Aceitar</button>
+  </div>
+
+  <!-- Cadastro -->
+  <div class="fundo" data-cy="modal-cadastro" id="modal-cadastro" hidden>
+    <div class="caixa" role="dialog" aria-label="Cadastro">
+      <div id="cad-formulario">
+        <h2>Criar conta</h2>
+        <label for="cad-nome">Nome completo</label>
+        <input id="cad-nome" data-cy="cad-nome" autocomplete="off">
+        <small class="erro" data-cy="erro-nome"></small>
+        <label for="cad-email">E-mail</label>
+        <input id="cad-email" data-cy="cad-email" autocomplete="off">
+        <small class="erro" data-cy="erro-email"></small>
+        <label for="cad-cpf">CPF</label>
+        <input id="cad-cpf" data-cy="cad-cpf" autocomplete="off">
+        <small class="erro" data-cy="erro-cpf"></small>
+        <label for="cad-nascimento">Data de nascimento</label>
+        <input id="cad-nascimento" data-cy="cad-nascimento" type="date">
+        <small class="erro" data-cy="erro-nascimento"></small>
+        <label for="cad-telefone">Telefone</label>
+        <input id="cad-telefone" data-cy="cad-telefone" autocomplete="off">
+        <small class="erro" data-cy="erro-telefone"></small>
+        <label for="cad-senha">Senha</label>
+        <input id="cad-senha" data-cy="cad-senha" type="password" autocomplete="new-password">
+        <small class="erro" data-cy="erro-senha"></small>
+        <label><input id="cad-termos" data-cy="cad-termos" type="checkbox">Li e aceito os termos</label>
+        <small class="erro" data-cy="erro-aceiteTermos"></small>
+        <small class="erro" data-cy="erro-geral"></small>
+        <div class="linha">
+          <button data-cy="cad-enviar" data-acao="cad-enviar">Criar conta</button>
+          <button class="secundario" data-acao="fechar">Fechar</button>
+        </div>
+      </div>
+      <div id="cad-sucesso" data-cy="cad-sucesso" hidden>
+        <h2 class="ok">Conta criada</h2>
+        <div class="linha"><button data-cy="cad-ir-login" data-acao="cad-ir-login">Entrar</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login -->
+  <div class="fundo" data-cy="modal-login" id="modal-login" hidden>
+    <div class="caixa" role="dialog" aria-label="Login">
+      <h2>Entrar</h2>
+      <label for="login-email">E-mail</label>
+      <input id="login-email" data-cy="login-email" autocomplete="off">
+      <label for="login-senha">Senha</label>
+      <input id="login-senha" data-cy="login-senha" type="password" autocomplete="off">
+      <small class="erro" data-cy="login-erro"></small>
+      <div class="linha">
+        <button data-cy="login-enviar" data-acao="login-enviar">Entrar</button>
+        <button class="secundario" data-acao="fechar">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Depósito via PIX -->
+  <div class="fundo" data-cy="modal-deposito" id="modal-deposito" hidden>
+    <div class="caixa" role="dialog" aria-label="Depósito">
+      <h2>Depositar via PIX</h2>
+      <div class="rapidos">
+        <button class="secundario" data-cy="dep-rapido-50" data-acao="dep-rapido" data-valor="50,00">R$ 50,00</button>
+        <button class="secundario" data-cy="dep-rapido-100" data-acao="dep-rapido" data-valor="100,00">R$ 100,00</button>
+        <button class="secundario" data-cy="dep-rapido-200" data-acao="dep-rapido" data-valor="200,00">R$ 200,00</button>
+      </div>
+      <label for="dep-valor">Valor</label>
+      <input id="dep-valor" data-cy="dep-valor" inputmode="decimal" autocomplete="off" placeholder="0,00">
+      <small class="erro" data-cy="dep-erro"></small>
+      <small class="erro" data-cy="dep-erro-servidor" hidden>Não foi possível gerar a cobrança. Tente novamente.</small>
+      <p data-cy="dep-carregando" hidden>Gerando cobrança...</p>
+      <div data-cy="dep-sucesso" hidden>
+        <p class="ok">Cobrança PIX gerada</p>
+        <p>Código: <code data-cy="dep-codigo"></code></p>
+        <button data-cy="dep-copiaecola" data-acao="dep-copiar">Copia e cola</button>
+        <p data-cy="dep-pago" class="ok" hidden>Pagamento confirmado</p>
+      </div>
+      <div class="linha">
+        <button data-cy="dep-enviar" data-acao="dep-enviar" disabled>Gerar cobrança</button>
+        <button class="secundario" data-acao="fechar">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saque -->
+  <div class="fundo" data-cy="modal-saque" id="modal-saque" hidden>
+    <div class="caixa" role="dialog" aria-label="Saque">
+      <h2>Sacar</h2>
+      <label for="saq-conta">Conta bancária</label>
+      <select id="saq-conta" data-cy="saq-conta"></select>
+      <div class="linha"><button class="secundario" data-cy="saq-nova-conta-abrir" data-acao="saq-nova-conta">Nova conta</button></div>
+      <div id="saq-nova" hidden>
+        <label for="saq-banco">Banco</label>
+        <input id="saq-banco" data-cy="saq-banco" autocomplete="off">
+        <label for="saq-agencia">Agência</label>
+        <input id="saq-agencia" data-cy="saq-agencia" autocomplete="off">
+        <label for="saq-numero">Conta</label>
+        <input id="saq-numero" data-cy="saq-numero" autocomplete="off">
+        <small class="erro" data-cy="saq-conta-erro"></small>
+        <div class="linha"><button data-cy="saq-salvar-conta" data-acao="saq-salvar-conta">Salvar conta</button></div>
+      </div>
+      <label for="saq-valor">Valor</label>
+      <input id="saq-valor" data-cy="saq-valor" inputmode="decimal" autocomplete="off" placeholder="0,00">
+      <small class="erro" data-cy="saq-erro"></small>
+      <p class="ok" data-cy="saq-sucesso" hidden>Saque solicitado</p>
+      <div class="linha">
+        <button data-cy="saq-enviar" data-acao="saq-enviar" disabled>Solicitar saque</button>
+        <button class="secundario" data-acao="fechar">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    'use strict'
+    const LIMITES = { depositoMin: 2000, depositoMax: 500000 }
+    const estado = { usuario: null, saldoCentavos: null, cobrancaId: null, poll: null }
+
+    const $ = (cy) => document.querySelector(`[data-cy="${cy}"]`)
+    const brl = (c) => 'R$ ' + (c / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
+    // "1.000,50" -> 100050 ; inválido -> null
+    function parseValor(texto) {
+      const t = String(texto).trim().replace(/\./g, '')
+      if (!/^\d+(,\d{1,2})?$/.test(t)) return null
+      return Math.round(parseFloat(t.replace(',', '.')) * 100)
+    }
+
+    async function api(caminho, { metodo = 'GET', corpo, auth = true } = {}) {
+      const cab = { 'content-type': 'application/json' }
+      const token = localStorage.getItem('cd.token')
+      if (auth && token) cab.authorization = `Bearer ${token}`
+      try {
+        const r = await fetch(caminho, { method: metodo, headers: cab, body: corpo ? JSON.stringify(corpo) : undefined })
+        const dados = r.status === 204 ? null : await r.json().catch(() => null)
+        return { status: r.status, dados }
+      } catch (e) {
+        return { status: 0, dados: null }
+      }
+    }
+
+    // ---- overlays ----
+    const abrir = (id) => document.getElementById(id).removeAttribute('hidden')
+    const fechar = (id) => document.getElementById(id).setAttribute('hidden', '')
+    function fecharModais() {
+      ['modal-cadastro', 'modal-login', 'modal-deposito', 'modal-saque'].forEach(fechar)
+      pararPolling()
+    }
+
+    function agendarGates() {
+      setTimeout(() => { if (!localStorage.getItem('cd.idadeOk')) abrir('gate-idade') }, 400)
+      setTimeout(() => { if (!localStorage.getItem('cd.cookiesOk')) abrir('gate-cookies') }, 900)
+    }
+
+    // ---- header ----
+    function renderHeader() {
+      const alvo = document.getElementById('topo-direita')
+      if (!estado.usuario) {
+        alvo.innerHTML =
+          '<button class="secundario" data-cy="btn-entrar" data-acao="abrir-login">Entrar</button>' +
+          '<button data-cy="btn-cadastrar" data-acao="abrir-cadastro">Cadastrar</button>'
+        return
+      }
+      // Duas instâncias do mesmo botão, alternadas por CSS responsivo (ambas ficam no DOM).
+      alvo.innerHTML =
+        `<span data-cy="saudacao">Olá, ${estado.usuario.nome.split(' ')[0]}</span>` +
+        `<strong data-cy="saldo">${estado.saldoCentavos === null ? '' : brl(estado.saldoCentavos)}</strong>` +
+        '<button class="somente-desktop" data-cy="btn-depositar" data-acao="abrir-deposito">Depositar</button>' +
+        '<button class="somente-mobile" data-cy="btn-depositar" data-acao="abrir-deposito">Depositar</button>' +
+        '<button class="secundario" data-cy="btn-sacar" data-acao="abrir-saque">Sacar</button>' +
+        '<button class="secundario" data-cy="btn-sair" data-acao="sair">Sair</button>'
+    }
+
+    async function atualizarSaldo() {
+      const r = await api('/api/carteira/saldo')
+      if (r.status === 200) { estado.saldoCentavos = r.dados.saldoCentavos; renderHeader() }
+    }
+
+    // ---- cadastro ----
+    const CAMPOS_CAD = ['nome', 'email', 'cpf', 'nascimento', 'telefone', 'senha', 'aceiteTermos']
+    async function enviarCadastro() {
+      CAMPOS_CAD.forEach((c) => { $(`erro-${c}`).textContent = '' })
+      $('erro-geral').textContent = ''
+      const corpo = {
+        nome: $('cad-nome').value,
+        email: $('cad-email').value,
+        cpf: $('cad-cpf').value.replace(/\D/g, ''),
+        nascimento: $('cad-nascimento').value,
+        telefone: $('cad-telefone').value.replace(/\D/g, ''),
+        senha: $('cad-senha').value,
+        aceiteTermos: $('cad-termos').checked,
+      }
+      const r = await api('/api/contas/cadastro', { metodo: 'POST', corpo, auth: false })
+      if (r.status === 201) {
+        document.getElementById('cad-formulario').setAttribute('hidden', '')
+        document.getElementById('cad-sucesso').removeAttribute('hidden')
+      } else if (r.status === 422) {
+        Object.entries(r.dados.erros).forEach(([campo, msg]) => { const el = $(`erro-${campo}`); if (el) el.textContent = msg })
+      } else if (r.status === 409) {
+        $('erro-geral').textContent = r.dados.erro
+      } else {
+        $('erro-geral').textContent = 'Serviço indisponível. Tente novamente.'
+      }
+    }
+
+    // ---- login ----
+    async function enviarLogin() {
+      $('login-erro').textContent = ''
+      const r = await api('/api/auth/login', { metodo: 'POST', auth: false, corpo: { email: $('login-email').value, senha: $('login-senha').value } })
+      if (r.status === 200) {
+        localStorage.setItem('cd.token', r.dados.token)
+        estado.usuario = r.dados.usuario
+        fecharModais()
+        await atualizarSaldo()
+        renderHeader()
+      } else if (r.status === 401) {
+        $('login-erro').textContent = r.dados.erro
+      } else {
+        $('login-erro').textContent = 'Serviço indisponível. Tente novamente.'
+      }
+    }
+
+    async function sair() {
+      await api('/api/auth/logout', { metodo: 'POST' })
+      localStorage.removeItem('cd.token')
+      estado.usuario = null
+      estado.saldoCentavos = null
+      renderHeader()
+    }
+
+    // ---- depósito ----
+    function validarDeposito() {
+      const texto = $('dep-valor').value
+      const centavos = parseValor(texto)
+      let msg = ''
+      if (texto.trim() && centavos === null) msg = 'Valor inválido.'
+      else if (centavos !== null && centavos < LIMITES.depositoMin) msg = `Valor mínimo: ${brl(LIMITES.depositoMin)}`
+      else if (centavos !== null && centavos > LIMITES.depositoMax) msg = `Valor máximo: ${brl(LIMITES.depositoMax)}`
+      $('dep-erro').textContent = msg
+      $('dep-enviar').disabled = centavos === null || msg !== ''
+    }
+
+    function pararPolling() { if (estado.poll) { clearInterval(estado.poll); estado.poll = null } }
+
+    function resetarDeposito() {
+      pararPolling()
+      $('dep-valor').value = ''
+      $('dep-erro').textContent = ''
+      $('dep-erro-servidor').hidden = true
+      $('dep-carregando').hidden = true
+      $('dep-sucesso').hidden = true
+      $('dep-pago').hidden = true
+      $('dep-enviar').disabled = true
+    }
+
+    async function gerarCobranca() {
+      $('dep-erro-servidor').hidden = true
+      $('dep-carregando').hidden = false
+      $('dep-enviar').disabled = true
+      const r = await api('/api/pix/cobrancas', { metodo: 'POST', corpo: { valorCentavos: parseValor($('dep-valor').value) } })
+      $('dep-carregando').hidden = true
+      if (r.status !== 201) {
+        $('dep-erro-servidor').hidden = false
+        $('dep-enviar').disabled = false
+        return
+      }
+      estado.cobrancaId = r.dados.id
+      $('dep-codigo').textContent = r.dados.copiaECola
+      $('dep-sucesso').hidden = false
+      // Confirmação do pagamento: consulta periódica enquanto o modal estiver aberto.
+      estado.poll = setInterval(async () => {
+        const s = await api(`/api/pix/cobrancas/${estado.cobrancaId}`)
+        if (s.status === 200 && s.dados.status === 'PAGO') {
+          pararPolling()
+          $('dep-pago').hidden = false
+          await atualizarSaldo()
+        }
+      }, 1000)
+    }
+
+    // ---- saque ----
+    function validarSaque() { $('saq-enviar').disabled = parseValor($('saq-valor').value) === null }
+
+    async function carregarContasBancarias(selecionar) {
+      const r = await api('/api/contas-bancarias')
+      const sel = $('saq-conta')
+      sel.innerHTML = ''
+      if (r.status === 200) {
+        r.dados.forEach((b) => {
+          const o = document.createElement('option')
+          o.value = b.id
+          o.textContent = `${b.banco} ag ${b.agencia} cc ${b.numero}`
+          sel.appendChild(o)
+        })
+        if (selecionar) sel.value = selecionar
+      }
+    }
+
+    async function salvarContaBancaria() {
+      $('saq-conta-erro').textContent = ''
+      const corpo = { banco: $('saq-banco').value, agencia: $('saq-agencia').value, numero: $('saq-numero').value }
+      const r = await api('/api/contas-bancarias', { metodo: 'POST', corpo })
+      if (r.status === 201) {
+        document.getElementById('saq-nova').setAttribute('hidden', '')
+        await carregarContasBancarias(r.dados.id)
+      } else if (r.status === 422) {
+        $('saq-conta-erro').textContent = Object.values(r.dados.erros)[0]
+      } else {
+        $('saq-conta-erro').textContent = 'Serviço indisponível. Tente novamente.'
+      }
+    }
+
+    async function solicitarSaque() {
+      $('saq-erro').textContent = ''
+      $('saq-sucesso').hidden = true
+      const r = await api('/api/saques', {
+        metodo: 'POST',
+        corpo: { valorCentavos: parseValor($('saq-valor').value), contaBancariaId: $('saq-conta').value || null },
+      })
+      if (r.status === 201) {
+        $('saq-sucesso').hidden = false
+        estado.saldoCentavos = r.dados.saldoCentavos
+        renderHeader()
+      } else if (r.status === 422) {
+        $('saq-erro').textContent = r.dados.erro
+      } else {
+        $('saq-erro').textContent = 'Serviço indisponível. Tente novamente.'
+      }
+    }
+
+    // ---- ações ----
+    const ACOES = {
+      'gate-idade-sim': () => { localStorage.setItem('cd.idadeOk', '1'); fechar('gate-idade') },
+      'gate-cookies-aceitar': () => { localStorage.setItem('cd.cookiesOk', '1'); fechar('gate-cookies') },
+      'abrir-cadastro': () => abrir('modal-cadastro'),
+      'abrir-login': () => abrir('modal-login'),
+      'cad-enviar': enviarCadastro,
+      'cad-ir-login': () => { fechar('modal-cadastro'); abrir('modal-login') },
+      'login-enviar': enviarLogin,
+      'abrir-deposito': () => { resetarDeposito(); abrir('modal-deposito') },
+      'dep-rapido': (el) => { $('dep-valor').value = el.dataset.valor; validarDeposito() },
+      'dep-enviar': gerarCobranca,
+      'dep-copiar': () => { try { navigator.clipboard.writeText($('dep-codigo').textContent) } catch (e) { /* sem permissão */ } },
+      'abrir-saque': async () => {
+        $('saq-valor').value = ''; $('saq-erro').textContent = ''; $('saq-sucesso').hidden = true; validarSaque()
+        abrir('modal-saque')
+        await carregarContasBancarias()
+      },
+      'saq-nova-conta': () => document.getElementById('saq-nova').removeAttribute('hidden'),
+      'saq-salvar-conta': salvarContaBancaria,
+      'saq-enviar': solicitarSaque,
+      sair,
+      fechar: fecharModais,
+    }
+
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-acao]')
+      if (el && ACOES[el.dataset.acao]) ACOES[el.dataset.acao](el)
+    })
+    document.addEventListener('input', (e) => {
+      if (e.target === $('dep-valor')) validarDeposito()
+      if (e.target === $('saq-valor')) validarSaque()
+    })
+
+    async function iniciar() {
+      agendarGates()
+      if (localStorage.getItem('cd.token')) {
+        const r = await api('/api/auth/sessao')
+        if (r.status === 200) { estado.usuario = r.dados; await atualizarSaldo() }
+        else localStorage.removeItem('cd.token')
+      }
+      renderHeader()
+    }
+    iniciar()
+  </script>
+</body>
+</html>
