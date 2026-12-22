@@ -40,11 +40,19 @@ module.exports = defineConfig({
     setupNodeEvents(on, config) {
       // Paralelização sem Cypress Cloud: cada job da matrix recebe uma fatia dos specs
       // (variáveis SPLIT e SPLIT_INDEX). Sem elas, roda tudo.
-      cypressSplit(on, config)
+      // O Cypress aceita um único handler de `after:spec`. O do cypress-split, que preenche a tabela
+      // de resultados no resumo do GitHub Actions, é guardado para ser chamado junto com o nosso.
+      const aposSpecDoSplit = []
+      cypressSplit(
+        (evento, handler) =>
+          evento === 'after:spec' ? aposSpecDoSplit.push(handler) : on(evento, handler),
+        config,
+      )
 
       const gerarEvidencias = configurarEvidencias(on, config)
 
       on('after:spec', async (spec, results) => {
+        for (const handler of aposSpecDoSplit) await handler(spec, results)
         relatarFlaky(spec, results)
         await gerarEvidencias(spec, results)
       })
