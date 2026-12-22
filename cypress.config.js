@@ -1,6 +1,7 @@
 const { defineConfig } = require('cypress')
 const cypressSplit = require('cypress-split')
 const crypto = require('node:crypto')
+const { configurarEvidencias } = require('./cypress/plugins/evidencias')
 const { relatarFlaky } = require('./cypress/plugins/relatar-flaky')
 
 // Mesmo segredo (fictício) do servidor demo. Fica no Node, nunca no bundle do navegador.
@@ -41,8 +42,11 @@ module.exports = defineConfig({
       // (variáveis SPLIT e SPLIT_INDEX). Sem elas, roda tudo.
       cypressSplit(on, config)
 
-      on('after:spec', (spec, results) => {
+      const gerarEvidencias = configurarEvidencias(on, config)
+
+      on('after:spec', async (spec, results) => {
         relatarFlaky(spec, results)
+        await gerarEvidencias(spec, results)
       })
 
       on('task', {

@@ -10,6 +10,10 @@ on:
         description: 'Burn-in: quantas vezes repetir a suíte com retries=0 (0 = desligado)'
         required: false
         default: '0'
+      evidencias:
+        description: 'Gerar evidência em PDF por teste'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,6 +30,7 @@ jobs:
     env:
       SPLIT: 3
       SPLIT_INDEX: ${{ matrix.fatia == 1 && 0 || matrix.fatia == 2 && 1 || 2 }}
+      EVIDENCIAS: ${{ inputs.evidencias && '1' || '0' }}
       DEMO_JITTER_MS: 150 # latência artificial no alvo: expõe esperas mal escritas
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +53,13 @@ jobs:
             mochawesome-report/*.json
             cypress/screenshots
           if-no-files-found: ignore
+      - name: Guardar evidências em PDF
+        if: always() && inputs.evidencias
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-${{ matrix.fatia }}
+          path: evidencias
+          if-no-files-found: warn
 
   relatorio:
     name: relatório consolidado

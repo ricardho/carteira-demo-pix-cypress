@@ -9,6 +9,7 @@
     "test": "cypress run",
     "test:api": "cypress run --spec \"cypress/e2e/api/**/*.cy.js\"",
     "test:ui": "cypress run --spec \"cypress/e2e/ui/**/*.cy.js\"",
+    "test:evidencias": "cypress run --expose evidencias=true",
     "test:ci": "start-server-and-test demo http://localhost:4000/saude test",
     "cy:open": "cypress open"
   },

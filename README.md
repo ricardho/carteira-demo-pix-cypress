@@ -21,6 +21,7 @@ npm run demo          # terminal 1: alvo em http://localhost:4000
 npm test              # terminal 2: toda a suíte (headless)
 npm run cy:open       # modo interativo
 npm run test:ci       # sobe o alvo, espera /saude e roda (um comando)
+npm run test:evidencias  # suíte com evidência em PDF, um arquivo por teste
 ```
 
 Variáveis do alvo: `PORT` (4000), `DEMO_JITTER_MS` (latência artificial por requisição),
@@ -81,6 +82,19 @@ verificação dentro de um componente é a de "pronto para uso" (modal visível 
 5. **Latência artificial** (`DEMO_JITTER_MS=150` no CI) expõe esperas implícitas que passam só em máquina rápida.
 6. **Isolamento**: contas com e-mail e CPF únicos por teste; `testIsolation: true`.
 
+## Evidências em PDF
+
+Opcional, desligada por padrão. Ative com `npm run test:evidencias` ou com a variável `EVIDENCIAS=1`.
+Cada execução cria `evidencias/<data>_<hora>/<api|ui>/<spec>/`, com um PDF por teste:
+
+- **Todos:** resultado, spec, data, duração, tentativas, navegador, mensagem de erro (se houver) e chamadas `cy.request`.
+- **UI:** também a tela ao final do teste.
+
+Senhas, tokens e assinaturas são mascarados antes de o arquivo ser gerado; e-mails, nomes e CPFs aparecem, porque são
+fictícios. A impressão usa o Chrome, Edge ou Chromium instalado; sem nenhum deles, a evidência fica em HTML e um aviso
+aparece no log. Funciona em `cypress run`, não no modo interativo. No CI, marque `evidencias` ao disparar o workflow
+manualmente: os PDFs saem como artefato.
+
 ## Paralelização
 
 `cypress-split` divide os specs entre jobs da matrix do GitHub Actions (`SPLIT`/`SPLIT_INDEX`), sem Cypress Cloud.
@@ -105,6 +119,6 @@ demo/                  alvo fictício (server.js + public/index.html)
 scripts/smoke-api.js   verificação do alvo sem Cypress
 cypress/e2e/api|ui     specs
 cypress/support        acoes (App Actions), componentes (Component Objects), registro de comandos, dados, stubs
-cypress/plugins        detector de flaky
+cypress/plugins        detector de flaky e gerador de evidências em PDF
 .github/workflows      CI (matrix + relatório + burn-in)
 ```
