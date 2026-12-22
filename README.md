@@ -1,124 +1,183 @@
-# Carteira Demo · suíte Cypress (API + UI)
+# Carteira Demo: Cypress Test Automation
 
-Projeto de estudo e portfólio: uma suíte Cypress completa contra uma **carteira digital fictícia**
-(cadastro, login, depósito via PIX com webhook assinado e saque). O alvo roda local, sem
-dependências, com dados em memória. Nada aqui representa uma empresa, um produto ou um sistema real.
+**English** | [Português (Brasil)](README.pt-BR.md)
 
-> **Status de verificação (22/12/2026, Windows 10, Cypress 15.21.2, Electron):**
-> 59 testes em 10 specs, todos verdes já na primeira execução, sem alterar specs nem alvo.
-> **Burn-in:** 5/5 rodadas verdes com `retries=0` e `DEMO_JITTER_MS=150`, antes e depois da refatoração
-> descrita em [Arquitetura](#arquitetura). Os specs foram divididos em 3 processos simultâneos, cada um
-> repetindo a sua parte 5 vezes.
-> **Corrigido:** uma corrida latente em `ui/saque`. O teste podia solicitar o saque antes de a lista de contas
-> bancárias ser desenhada; agora ele afirma que a conta está na lista antes de prosseguir.
-> **Ainda não verificado:** o workflow do GitHub Actions e outros navegadores.
+[![CI](https://github.com/ricardho/carteira-demo-pix-cypress/actions/workflows/ci.yml/badge.svg)](https://github.com/ricardho/carteira-demo-pix-cypress/actions/workflows/ci.yml)
+![Cypress](https://img.shields.io/badge/Cypress-15-17202C?logo=cypress)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES%20Modules-F7DF1E?logo=javascript&logoColor=black)
+![Node.js](https://img.shields.io/badge/Node.js-22-5FA04E?logo=nodedotjs&logoColor=white)
 
-## Como rodar
+Test automation suite in **Cypress** covering the **REST API** and the **web UI** of a fictional digital
+wallet: sign-up, login, **PIX deposit confirmed by a signed webhook** and withdrawal. It focuses on a lean
+test pyramid, network-based synchronization and **per-test PDF evidence**.
+
+> The application under test runs locally, has no dependencies and keeps its data in memory. Nothing here
+> represents a real company, product or system. Test names, functions and messages are in Portuguese.
+
+> Related projects: [robot-framework-test-automation](https://github.com/ricardho/robot-framework-test-automation)
+> and [selenium-java-test-automation](https://github.com/ricardho/selenium-java-test-automation)
+
+## System under test
+
+| Layer | Application |
+|---|---|
+| API | `demo/server.js`: accounts, login, PIX charges, signed webhook, bank accounts and withdrawals |
+| Web UI | `demo/public/index.html`: a single page with modals, consuming the same API |
+
+## Tech stack
+
+| Purpose | Tool |
+|---|---|
+| Framework | Cypress 15, JavaScript |
+| API testing | `cy.request` |
+| Network spies and stubs | `cy.intercept` |
+| Test data | Faker, with valid check digits for CPF (Brazilian taxpayer ID) |
+| Parallelism | `cypress-split` over a GitHub Actions matrix, without Cypress Cloud |
+| Reports | Mochawesome, merged into a single HTML in CI |
+| Evidence | One PDF per test, printed by the installed Chrome, Edge or Chromium |
+| CI | GitHub Actions, with a manual burn-in job |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Specs["cypress/e2e (scenarios + assertions)"]
+        API[api]
+        UI[ui]
+    end
+    subgraph Support["cypress/support"]
+        ACT[acoes<br/>App Actions]
+        COMP[componentes<br/>Component Objects]
+        MOCK[mocks.js<br/>network stubs]
+        DATA[dados.js<br/>test data]
+    end
+    subgraph Plugins["cypress/plugins (Node)"]
+        FLAKY[relatar-flaky]
+        EVID[evidencias<br/>PDF]
+    end
+    API --> ACT
+    UI --> ACT & COMP & MOCK
+    ACT --> DATA
+    ACT & COMP --> APP[(Carteira Demo<br/>localhost:4000)]
+    Plugins -. listen to every spec .-> Specs
+```
+
+```
+demo/                    fictional application (server.js + public/index.html)
+scripts/smoke-api.js     checks the application without Cypress
+cypress/
+├── e2e/api/             business rules, boundary values, contract, security
+├── e2e/ui/              journeys, messages, loading and error states
+├── support/
+│   ├── acoes/           App Actions: state through API (api.js) and session (sessao.js)
+│   ├── componentes/     Component Objects: header, gates and the four modals
+│   ├── commands.js      registers the App Actions as cy.* and the selector commands
+│   ├── dados.js         test data factories
+│   ├── mocks.js         reusable cy.intercept stubs
+│   └── evidencias.js    evidence collection (off by default)
+└── plugins/             flaky detector and PDF evidence writer
+.github/workflows/       CI: matrix, report and burn-in
+```
+
+## Design decisions
+
+- **Rules are proved in the API.** What the API can prove is, as a rule, not repeated in the UI, which covers what only it can show.
+- **App Actions.** State is built through the API or a cached session (`cy.session`) whenever the test is not about that screen.
+- **Component Objects.** Each component keeps its `data-cy` selectors, actions and queries in one place.
+  They are plain objects without inheritance, and **assertions live in the specs**. The only exception is
+  "ready to use" (modal visible after opening), which is synchronization.
+- **No classic Page Objects.** The application is a single page with modals: one class for it would gather
+  unrelated flows. The component is the unit that makes sense here.
+- **No objects for the API specs.** Plain `cy.request` keeps the contract visible in the test.
+- **Controlled clock.** `cy.clock` and `cy.tick` test the asynchronous age and cookie gates without waiting or conditional tests.
+- **Signed webhook.** The HMAC-SHA256 signature is computed in Node (`cy.task`), so the secret never reaches the browser.
+- **Slow response without a fake one.** `res.setDelay` keeps the real response and only delays it, to test the loading state.
+- **Money in integer cents**, never floating point.
+- **QA hooks** (`/api/_qa/*`) exist only in the demo application. A real system would use seeded test
+  environments or a protected endpoint, never production.
+
+## Test coverage
+
+| Area | Spec | Tests | Scenarios |
+|---|---|---|---|
+| API | `api/auth.cy.js` | 5 | valid login, same answer for wrong password and unknown e-mail, invalid token, logout |
+| API | `api/cadastro.cy.js` | 12 | sign-up, invalid CPF, minors, duplicates, one test per required field |
+| API | `api/pix.cy.js` | 10 | boundary values, 401, another user's charge (404), webhook signature and idempotency |
+| API | `api/saque.cy.js` | 5 | bank account validation, minimum amount, insufficient balance, debit |
+| UI | `ui/cadastro.cy.js` | 5 | sign-up, required fields, minors, duplicated CPF, service unavailable |
+| UI | `ui/deposito.cy.js` | 8 | validation, charge, gateway failure, loading state, webhook confirmation |
+| UI | `ui/gates.cy.js` | 2 | age and cookie gates: order and persistence |
+| UI | `ui/login.cy.js` | 4 | valid and invalid login, backend down, logout |
+| UI | `ui/responsivo.cy.js` | 3 | iPhone XR, Samsung S10 and MacBook 16 |
+| UI | `ui/saque.cy.js` | 5 | bank account, business rules, successful withdrawal |
+| | **Total** | **59** | |
+
+## Running the tests
+
+**Prerequisites:** Node.js 22+.
 
 ```bash
 npm install
-npm run demo          # terminal 1: alvo em http://localhost:4000
-npm test              # terminal 2: toda a suíte (headless)
-npm run cy:open       # modo interativo
-npm run test:ci       # sobe o alvo, espera /saude e roda (um comando)
-npm run test:evidencias  # suíte com evidência em PDF, um arquivo por teste
+npm run demo          # terminal 1: application at http://localhost:4000
+npm test              # terminal 2: whole suite, headless
 ```
 
-Variáveis do alvo: `PORT` (4000), `DEMO_JITTER_MS` (latência artificial por requisição),
-`DEMO_TOKEN_TTL_MS` (10 min), `DEMO_WEBHOOK_SEGREDO`, `DEMO_QA=0` (desliga os hooks `/api/_qa/*`).
+| What | Command |
+|---|---|
+| Start the application and run everything | `npm run test:ci` |
+| API only / UI only | `npm run test:api` / `npm run test:ui` |
+| Interactive mode | `npm run cy:open` |
+| With PDF evidence | `npm run test:evidencias` |
+| Check the application without Cypress | `npm run demo:smoke` |
 
-## Pirâmide de testes
+### Configuration
 
-| Camada | Specs | O que valida |
+| Variable | Default | Notes |
 |---|---|---|
-| API (base) | `cypress/e2e/api/*` | Regras de negócio, valores-limite, contrato, segurança (401/404, idempotência, assinatura) |
-| UI (topo, enxuta) | `cypress/e2e/ui/*` | Jornadas, mensagens, estados de carregamento e erro, responsividade |
+| `PORT` | `4000` | application port |
+| `DEMO_JITTER_MS` | `0` | random latency added to each API call |
+| `DEMO_TOKEN_TTL_MS` | `600000` | token lifetime |
+| `DEMO_WEBHOOK_SEGREDO` | fictional value | webhook signing secret |
+| `DEMO_QA` | enabled | `0` turns the `/api/_qa/*` hooks off |
+| `EVIDENCIAS` | disabled | `1` generates one PDF per test |
 
-Regra aplicada: se a regra pode ser provada na API, não se repete na UI. A UI cobre o que só ela mostra.
+## Flakiness policy
 
-## As técnicas, onde estão e por quê
+- **No `cy.wait(<ms>)`.** Tests wait for the network (`@alias`) or for an assertion.
+- **Retries do not hide problems.** In `cypress run` a failed test is retried once, and a test that only passes
+  on the second attempt is reported as a `::warning`. In interactive mode there are no retries.
+- **Artificial latency.** CI runs with `DEMO_JITTER_MS=150` to expose badly written waits.
+- **Isolation.** Unique e-mail and CPF for each account, and `testIsolation: true`.
+- **Burn-in.** A manual job repeats the suite N times with `retries=0`: a single failure means a flaky test.
 
-| Técnica | Onde | Observação |
-|---|---|---|
-| `cy.intercept` como espião + `cy.wait('@alias')` | `ui/cadastro`, `ui/login`, `ui/saque` | Sincroniza pela rede, não pelo tempo; também confere o contrato da requisição |
-| `cy.intercept` como stub | `support/mocks.js` | Falha de gateway/login/cadastro que o alvo não produz sob demanda |
-| `res.setDelay` | `stubs.cobrancaLenta` | Mantém a resposta real e só a atrasa: testa o estado de carregamento |
-| `cy.request` (API + UI) | `support/acoes/api.js` | Dados montados pela API; a tela só verifica o resultado |
-| `cy.session` | `support/acoes/sessao.js` (`cy.entrar` / `cy.abrirLogado`) | Login por API uma vez por usuário; `validate` refaz a sessão se o token expirou |
-| App Actions | `support/acoes/` | Preparam estado por API ou sessão; `commands.js` só as registra |
-| Component Objects | `support/componentes/` | Um objeto por componente da tela; concentram os seletores `data-cy` |
-| Relógio controlado | `ui/gates.cy.js` | `cy.clock` + `cy.tick`: gates assíncronos sem `wait` e sem teste condicional |
-| Webhook assinado | `cy.task('assinarWebhook')` | HMAC-SHA256 calculado em Node; o segredo nunca vai ao navegador |
+**Local result (Dec 22, 2026, Windows 10, Electron):** 5 of 5 rounds green, 59 tests each, with `retries=0`
+and 150 ms of jitter. The specs were split across 3 simultaneous processes, each repeating its share 5 times.
 
-## Arquitetura
+## Test evidence
 
-| Camada | Onde | Papel |
-|---|---|---|
-| Specs | `cypress/e2e/` | Cenário e **asserções**. Nenhum `data-cy` literal nos specs de UI |
-| Component Objects | `cypress/support/componentes/` | `cabecalho`, `gates` e os modais de cadastro, login, depósito e saque: seletores, ações e consultas |
-| App Actions | `cypress/support/acoes/` | Estado montado por API (`api.js`) e sessão/abertura da aplicação (`sessao.js`) |
-| Registro | `cypress/support/commands.js` | Expõe as App Actions como `cy.*` e guarda os comandos de seletor e de rede |
+Off by default. Each run creates `evidencias/<date>_<time>/<api|ui>/<spec>/`, with one PDF per test:
 
-Convenções: os objetos são literais simples, sem classe nem herança; no máximo um usa outro (os modais usam o
-cabeçalho para abrir). As funções devolvem a chain do Cypress ou o próprio objeto, nunca um valor síncrono. A única
-verificação dentro de um componente é a de "pronto para uso" (modal visível ao abrir).
+| Test | Content |
+|---|---|
+| All | result, spec, date, duration, attempts, browser, error message and `cy.request` calls |
+| UI | + the screen at the end of the test |
 
-**O que não foi usado, e por quê**
+Passwords, tokens and signatures are masked. Names, e-mails and CPFs are shown because they are fictional.
+Without Chrome, Edge or Chromium, the evidence is kept as HTML and a warning is logged. It works in
+`cypress run`, not in interactive mode.
 
-- **Page Objects clássicos (uma classe por página):** a aplicação é uma página única com modais. Uma classe para ela
-  juntaria cadastro, login, depósito e saque sem relação entre si. O componente é a unidade que faz sentido aqui.
-- **Objetos para os specs de API:** `cy.request` direto deixa o contrato visível no teste, e há pouca repetição.
-- **App Action para gerar cobrança:** a tela só acompanha a cobrança que ela mesma gerou, então o teste do webhook
-  na UI precisa passar pela tela.
+## CI/CD
 
-## Flakiness: política
+`.github/workflows/ci.yml`, on push to `main`, pull requests and manual runs:
 
-1. **Sem `cy.wait(<ms>)`** em nenhum spec. Espera-se por rede (`@alias`) ou por asserção.
-2. **Retry só no CI** (`runMode: 1`, `openMode: 0`): localmente a falha aparece na hora.
-3. **Retry não esconde**: `plugins/relatar-flaky.js` lista, em `after:spec`, todo teste que passou apenas na
-   segunda tentativa, como `::warning` no GitHub Actions.
-4. **Burn-in** (workflow manual): roda a suíte N vezes com `retries=0`. Uma falha em qualquer rodada
-   significa teste instável, a ser corrigido, não "reexecutado".
-5. **Latência artificial** (`DEMO_JITTER_MS=150` no CI) expõe esperas implícitas que passam só em máquina rápida.
-6. **Isolamento**: contas com e-mail e CPF únicos por teste; `testIsolation: true`.
+1. **Tests:** three parallel jobs, each with a share of the specs. The split is by file, so it is only roughly balanced.
+2. **Report:** the Mochawesome results of all jobs merged into a single HTML, available as an artifact.
+3. **Burn-in** (manual): set `repeticoes` to repeat the suite without retries.
+4. **PDF evidence** (manual): select `evidencias` to get the PDFs as artifacts.
 
-## Evidências em PDF
+## Out of scope
 
-Opcional, desligada por padrão. Ative com `npm run test:evidencias` ou com a variável `EVIDENCIAS=1`.
-Cada execução cria `evidencias/<data>_<hora>/<api|ui>/<spec>/`, com um PDF por teste:
-
-- **Todos:** resultado, spec, data, duração, tentativas, navegador, mensagem de erro (se houver) e chamadas `cy.request`.
-- **UI:** também a tela ao final do teste.
-
-Senhas, tokens e assinaturas são mascarados antes de o arquivo ser gerado; e-mails, nomes e CPFs aparecem, porque são
-fictícios. A impressão usa o Chrome, Edge ou Chromium instalado; sem nenhum deles, a evidência fica em HTML e um aviso
-aparece no log. Funciona em `cypress run`, não no modo interativo. No CI, marque `evidencias` ao disparar o workflow
-manualmente: os PDFs saem como artefato.
-
-## Paralelização
-
-`cypress-split` divide os specs entre jobs da matrix do GitHub Actions (`SPLIT`/`SPLIT_INDEX`), sem Cypress Cloud.
-Cada fatia gera JSON do mochawesome; o job `relatorio` consolida tudo em um único HTML.
-Como não há estado compartilhado entre specs, a divisão é segura.
-
-Limite honesto: a divisão é por arquivo. Sem histórico de tempos ela é aproximadamente balanceada, não ótima.
-
-## Decisões e limites
-
-- **Hooks `/api/_qa/*`** só existem no alvo (desligáveis com `DEMO_QA=0`). Em um sistema real, o equivalente
-  seria um ambiente de teste com seed ou endpoint de apoio protegido, nunca em produção.
-- **Dinheiro em centavos inteiros**, nunca ponto flutuante.
-- **Camadas não cobertas**: apps nativos iOS/Android (Cypress não os testa; para isso Robot + Appium),
-  carga (Locust/JMeter), acessibilidade automatizada e testes de contrato formais.
-- O host `metricas.carteira-demo.example` usa o TLD reservado `.example` e é sempre bloqueado nos testes.
-
-## Estrutura
-
-```
-demo/                  alvo fictício (server.js + public/index.html)
-scripts/smoke-api.js   verificação do alvo sem Cypress
-cypress/e2e/api|ui     specs
-cypress/support        acoes (App Actions), componentes (Component Objects), registro de comandos, dados, stubs
-cypress/plugins        detector de flaky e gerador de evidências em PDF
-.github/workflows      CI (matrix + relatório + burn-in)
-```
+- Native iOS and Android apps, which Cypress does not test
+- Load testing
+- Automated accessibility checks
+- Formal contract tests
