@@ -29,7 +29,7 @@ jobs:
         fatia: [1, 2, 3]
     env:
       SPLIT: 3
-      SPLIT_INDEX: ${{ matrix.fatia == 1 && 0 || matrix.fatia == 2 && 1 || 2 }}
+      SPLIT_INDEX: ${{ strategy.job-index }} # começa em 0
       EVIDENCIAS: ${{ inputs.evidencias && '1' || '0' }}
       DEMO_JITTER_MS: 150 # latência artificial no alvo: expõe esperas mal escritas
     steps:
@@ -38,12 +38,15 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Cypress
-        uses: cypress-io/github-action@v6
+      - name: Cache do binário do Cypress
+        uses: actions/cache@v4
         with:
-          start: npm run demo
-          wait-on: 'http://localhost:4000/saude'
-          wait-on-timeout: 60
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci
+      - run: npx cypress install
+      - name: Subir o alvo e rodar os testes desta fatia
+        run: npm run test:ci
       - name: Guardar resultados desta fatia
         if: always()
         uses: actions/upload-artifact@v4
@@ -76,8 +79,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: resultado-*
-          path: resultados
-          merge-multiple: true
+          path: resultados # uma pasta por fatia: os JSONs têm o mesmo nome em cada uma
       - name: Consolidar em um único HTML
         run: |
           npx mochawesome-merge "resultados/**/*.json" > consolidado.json
@@ -112,7 +114,7 @@ jobs:
       - name: Repetir a suíte
         run: |
           npm run demo > /tmp/demo.log 2>&1 &
-          npx wait-on http://localhost:4000/saude
+          npx wait-on http-get://localhost:4000/saude
           falhas=0
           for i in $(seq 1 "$REPETICOES"); do
             echo "::group::rodada $i"
